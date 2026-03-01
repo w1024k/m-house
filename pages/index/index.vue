@@ -2,8 +2,15 @@
   <div class="container">
     <!-- 头部 -->
     <div class="header">
-      <h1 class="title">🏠 房屋管理</h1>
-      <p class="subtitle">轻松管理您的出租房源</p>
+      <div class="header-content">
+        <div class="header-text">
+          <h1 class="title">🏠 房屋管理</h1>
+          <p class="subtitle">轻松管理您的出租房源</p>
+        </div>
+        <button class="settings-btn" @click="showSettings = true">
+          <span>⚙️</span>
+        </button>
+      </div>
     </div>
 
     <!-- 搜索和筛选 -->
@@ -103,6 +110,74 @@
     <button class="add-button" @click="navigateToAdd">
       <span class="add-icon">+</span>
     </button>
+
+    <!-- 设置模态框 -->
+    <div v-if="showSettings" class="modal-overlay" @click="closeSettings">
+      <div class="modal-content" @click.stop>
+        <div class="modal-header">
+          <h2 class="modal-title">⚙️ 数据管理</h2>
+          <button class="modal-close" @click="closeSettings">✕</button>
+        </div>
+        
+        <div class="modal-body">
+          <!-- 导出数据 -->
+          <div class="data-section">
+            <div class="section-header">
+              <span class="section-icon">📤</span>
+              <h3 class="section-title">导出数据</h3>
+            </div>
+            <p class="section-desc">将所有房屋数据导出为 JSON 文件，可用于备份或迁移到其他设备。</p>
+            <button class="action-btn export-btn" @click="exportData">
+              <span>📥</span>
+              <span>导出数据</span>
+            </button>
+          </div>
+
+          <!-- 导入数据 -->
+          <div class="data-section">
+            <div class="section-header">
+              <span class="section-icon">📥</span>
+              <h3 class="section-title">导入数据</h3>
+            </div>
+            <p class="section-desc">从 JSON 文件导入数据，将覆盖当前所有数据，请谨慎操作。</p>
+            <div class="import-actions">
+              <input 
+                type="file" 
+                ref="fileInput"
+                accept=".json"
+                @change="handleFileSelect"
+                style="display: none"
+              />
+              <button class="action-btn import-btn" @click="triggerFileSelect">
+                <span>📤</span>
+                <span>选择文件</span>
+              </button>
+              <div v-if="selectedFile" class="file-info">
+                <span class="file-name">{{ selectedFile.name }}</span>
+                <button class="confirm-import-btn" @click="confirmImport">
+                  确认导入
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 警告提示 -->
+          <div class="warning-box">
+            <span class="warning-icon">⚠️</span>
+            <div class="warning-content">
+              <p class="warning-title">重要提示</p>
+              <p class="warning-text">导入数据将完全覆盖当前数据，建议先导出备份。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 提示消息 -->
+    <div v-if="toast.show" class="toast" :class="toast.type">
+      <span class="toast-icon">{{ toast.icon }}</span>
+      <span class="toast-message">{{ toast.message }}</span>
+    </div>
   </div>
 </template>
 
@@ -116,6 +191,15 @@ const houses = ref([])
 const searchQuery = ref('')
 const rentalStatusFilter = ref('0')
 const rentalTypeFilter = ref('0')
+const showSettings = ref(false)
+const selectedFile = ref(null)
+const fileInput = ref(null)
+const toast = ref({
+  show: false,
+  message: '',
+  type: 'success',
+  icon: ''
+})
 
 const rentalStatusOptions = [
   { value: 1, label: '已出租' },
@@ -176,6 +260,120 @@ const navigateToAdd = () => {
   router.push('/pages/add/add')
 }
 
+// 关闭设置模态框
+const closeSettings = () => {
+  showSettings.value = false
+  selectedFile.value = null
+}
+
+// 显示提示消息
+const showToast = (message, type = 'success') => {
+  const icons = {
+    success: '✅',
+    error: '❌',
+    warning: '⚠️'
+  }
+  toast.value = {
+    show: true,
+    message,
+    type,
+    icon: icons[type]
+  }
+  setTimeout(() => {
+    toast.value.show = false
+  }, 3000)
+}
+
+// 导出数据
+const exportData = () => {
+  try {
+    const data = storage.get('houses', { houses: [], version: '1.0', lastModified: new Date().toISOString() })
+    
+    // 创建 Blob 对象
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    
+    // 创建下载链接
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    
+    // 生成文件名（包含日期时间）
+    const now = new Date()
+    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`
+    link.download = `房屋管理数据_${dateStr}.json`
+    
+    // 触发下载
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    
+    showToast('数据导出成功', 'success')
+  } catch (error) {
+    console.error('导出失败:', error)
+    showToast('导出失败，请重试', 'error')
+  }
+}
+
+// 触发文件选择
+const triggerFileSelect = () => {
+  fileInput.value.click()
+}
+
+// 处理文件选择
+const handleFileSelect = (event) => {
+  const file = event.target.files[0]
+  if (file) {
+    if (!file.name.endsWith('.json')) {
+      showToast('请选择 JSON 文件', 'error')
+      return
+    }
+    selectedFile.value = file
+  }
+}
+
+// 确认导入
+const confirmImport = () => {
+  if (!selectedFile.value) {
+    showToast('请先选择文件', 'warning')
+    return
+  }
+
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result)
+      
+      // 验证数据格式
+      if (!data.houses || !Array.isArray(data.houses)) {
+        showToast('文件格式不正确', 'error')
+        return
+      }
+      
+      // 保存数据
+      data.lastModified = new Date().toISOString()
+      storage.set('houses', data)
+      
+      // 重新加载数据
+      loadHouses()
+      
+      // 关闭模态框
+      closeSettings()
+      
+      showToast('数据导入成功', 'success')
+    } catch (error) {
+      console.error('导入失败:', error)
+      showToast('文件解析失败，请检查文件格式', 'error')
+    }
+  }
+  
+  reader.onerror = () => {
+    showToast('文件读取失败', 'error')
+  }
+  
+  reader.readAsText(selectedFile.value)
+}
+
 // 页面加载时获取数据
 onMounted(() => {
   loadHouses()
@@ -198,9 +396,18 @@ onMounted(() => {
 
 /* 头部 */
 .header {
-  text-align: center;
   margin-bottom: 24px;
   color: white;
+}
+
+.header-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.header-text {
+  flex: 1;
 }
 
 .title {
@@ -213,6 +420,26 @@ onMounted(() => {
 .subtitle {
   font-size: 14px;
   opacity: 0.9;
+}
+
+.settings-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  transition: all 0.3s ease;
+  backdrop-filter: blur(10px);
+}
+
+.settings-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+  transform: scale(1.1);
 }
 
 /* 搜索和筛选 */
@@ -494,11 +721,259 @@ onMounted(() => {
   font-weight: 300;
 }
 
+/* 模态框 */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  backdrop-filter: blur(5px);
+}
+
+.modal-content {
+  background: white;
+  border-radius: 20px;
+  width: 90%;
+  max-width: 500px;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px;
+  border-bottom: 2px solid #f0f0f0;
+}
+
+.modal-title {
+  font-size: 20px;
+  font-weight: bold;
+  color: #333;
+}
+
+.modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #f5f5f5;
+  border: none;
+  cursor: pointer;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+}
+
+.modal-close:hover {
+  background: #e0e0e0;
+}
+
+.modal-body {
+  padding: 24px;
+}
+
+.data-section {
+  margin-bottom: 28px;
+}
+
+.data-section:last-of-type {
+  margin-bottom: 20px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.section-icon {
+  font-size: 22px;
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.section-desc {
+  font-size: 13px;
+  color: #666;
+  line-height: 1.6;
+  margin-bottom: 16px;
+}
+
+.action-btn {
+  width: 100%;
+  padding: 14px 20px;
+  border-radius: 12px;
+  border: none;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.3s ease;
+}
+
+.export-btn {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+}
+
+.export-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+}
+
+.import-btn {
+  background: white;
+  border: 2px solid #667eea;
+  color: #667eea;
+}
+
+.import-btn:hover {
+  background: #667eea10;
+}
+
+.import-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.file-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #f8f9fa;
+  border-radius: 10px;
+}
+
+.file-name {
+  font-size: 14px;
+  color: #333;
+  font-weight: 500;
+}
+
+.confirm-import-btn {
+  padding: 8px 16px;
+  background: #4caf50;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.3s ease;
+}
+
+.confirm-import-btn:hover {
+  background: #45a049;
+}
+
+.warning-box {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  background: #fff3e0;
+  border-radius: 12px;
+  border-left: 4px solid #ff9800;
+}
+
+.warning-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.warning-content {
+  flex: 1;
+}
+
+.warning-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #e65100;
+  margin-bottom: 4px;
+}
+
+.warning-text {
+  font-size: 13px;
+  color: #666;
+  line-height: 1.5;
+}
+
+/* 提示消息 */
+.toast {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 14px 24px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+  z-index: 2000;
+  animation: slideDown 0.3s ease;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.toast.success {
+  background: #4caf50;
+  color: white;
+}
+
+.toast.error {
+  background: #f44336;
+  color: white;
+}
+
+.toast.warning {
+  background: #ff9800;
+  color: white;
+}
+
+.toast-icon {
+  font-size: 18px;
+}
+
+.toast-message {
+  font-size: 14px;
+  font-weight: 500;
+}
+
 /* 响应式 */
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .container {
     padding: 16px;
-    padding-bottom: 100px;
+    padding-bottom: 80px;
   }
   
   .title {
@@ -511,6 +986,30 @@ onMounted(() => {
   
   .stat-number {
     font-size: 24px;
+  }
+  
+  .filter-box {
+    flex-direction: column;
+  }
+  
+  .add-button {
+    bottom: 20px;
+    right: 20px;
+    width: 56px;
+    height: 56px;
+  }
+  
+  .modal-content {
+    width: 95%;
+    margin: 20px;
+  }
+  
+  .modal-header {
+    padding: 20px;
+  }
+  
+  .modal-body {
+    padding: 20px;
   }
 }
 </style>
