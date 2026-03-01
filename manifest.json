@@ -1,0 +1,22 @@
+{
+  "name": "m-house",
+  "appid": "__UNI__APPID",
+  "description": "房屋管理 App",
+  "versionName": "1.0.0",
+  "versionCode": "100",
+  "transformPx": false,
+  "uniStatistics": {
+    "enable": false
+  },
+  "app-plus": {
+    "usingComponents": true,
+    "nvueStyleCompiler": "uni-app"
+  },
+  "h5": {
+    "usingComponents": true
+  },
+  "mp-weixin": {
+    "appid": "",
+    "usingComponents": true
+  }
+}
